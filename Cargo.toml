@@ -1,0 +1,18 @@
+[package]
+name = "portscope"
+version = "0.1.0"
+edition = "2024"
+description = "Find the processes listening on local TCP ports"
+license = "MIT"
+repository = "https://github.com/orxanmammadov/portscope"
+
+[dependencies]
+anstream = "1"
+clap = { version = "4", features = ["derive"] }
+netstat2 = "0.11.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sysinfo = { version = "0.40", default-features = false, features = ["system"] }
+
+[profile.release]
+strip = true
