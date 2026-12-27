@@ -1,10 +1,12 @@
 [package]
 name = "portscope"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 description = "Find the processes listening on local TCP ports"
 license = "MIT"
 repository = "https://github.com/orxanmammadov/portscope"
+keywords = ["port", "tcp", "cli", "localhost", "process"]
+categories = ["command-line-utilities", "development-tools"]
 
 [dependencies]
 anstream = "1"

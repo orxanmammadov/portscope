@@ -24,7 +24,8 @@ fn reports_a_live_listener_and_its_owner() {
         rows.iter().any(|r| r["pid"] == std::process::id()
             && r["address"] == "127.0.0.1"
             && r["status"] == "LISTENING"
-            && r["process"].as_str().is_some_and(|s| !s.is_empty())),
+            && r["process"].as_str().is_some_and(|s| !s.is_empty())
+            && r["path"].as_str().is_some_and(|s| s.contains("cli"))),
         "{rows:?}"
     );
     let text = cli().arg(port.to_string()).output().unwrap();
@@ -39,6 +40,10 @@ fn rejects_invalid_arguments() {
     for args in [
         vec!["0"],
         vec!["65536"],
+        vec!["3010-3000"],
+        vec!["3000-"],
+        vec!["0-10"],
+        vec!["3000", "http"],
         vec!["--check"],
         vec!["3000", "--watch", "--check"],
     ] {
@@ -72,4 +77,27 @@ fn watch_tracks_a_listener_closing() {
         assert!(result.status.success());
         assert_eq!(String::from_utf8(result.stdout).unwrap().trim(), "[]");
     }
+}
+
+#[test]
+fn looks_up_several_ports_and_ranges() {
+    let first = TcpListener::bind("127.0.0.1:0").unwrap();
+    let second = TcpListener::bind("127.0.0.1:0").unwrap();
+    let ports = [&first, &second].map(|l| l.local_addr().unwrap().port());
+    let range = format!("{}-{}", ports[1], ports[1]);
+    let result = cli()
+        .args([&ports[0].to_string(), &range, "--json", "--check"])
+        .output()
+        .unwrap();
+    assert_eq!(result.status.code(), Some(1), "{result:?}");
+    let rows: Vec<serde_json::Value> = serde_json::from_slice(&result.stdout).unwrap();
+    for port in ports {
+        assert!(rows.iter().any(|r| r["port"] == port), "{rows:?}");
+    }
+    let text = cli()
+        .args([&ports[0].to_string(), &ports[1].to_string()])
+        .output()
+        .unwrap();
+    let table = String::from_utf8(text.stdout).unwrap();
+    assert!(table.contains("2 in use, of ports"), "{table}");
 }

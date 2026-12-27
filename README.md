@@ -11,11 +11,20 @@ $ portscope 3000
 PortScope  /  Port 3000 is in use
 PORT    ADDRESS               PID  STATUS      PROCESS
 3000    127.0.0.1            8241  LISTENING   node
+        /home/ada/.nvm/versions/node/v24.1.0/bin/node
 ```
 
-## Download
+## Install
 
-Extract the archive for your system and run the executable from a terminal. The prebuilt binary needs no Rust installation.
+With Rust installed:
+
+```sh
+cargo install --locked --git https://github.com/orxanmammadov/portscope
+```
+
+Or download a prebuilt binary, which needs no Rust.
+
+Extract the archive for your system and run the executable from a terminal.
 
 | Platform | Latest build | Run from the extracted folder |
 | --- | --- | --- |
@@ -37,27 +46,29 @@ The examples assume the executable is on your PATH.
 | `portscope` | List visible IPv4 and IPv6 TCP listeners, sorted by port |
 | `portscope 5173` | Show each address and owner listening on port 5173 |
 | `portscope 5173 --watch` | Refresh every two seconds until Ctrl+C |
+| `portscope 3000 5432 8000-8010` | Look up several ports and ranges at once |
 | `portscope --json` | Print one JSON array, with an empty array for no matches |
 | `portscope --watch --json` | Stream one JSON array per line |
 | `portscope 8080 --check` | Return exit code 1 if a listener is present |
+| `portscope 3000-3010 --check` | Return exit code 1 if any of these ports has a listener |
 
 Interactive tables use color. Set `NO_COLOR=1` for plain text. Redirected watch output keeps successive snapshots.
 
 ### Check a port before starting a service
 
 ```sh
-portscope 3000 --check && npm run dev
+portscope 3000 5432 --check && docker compose up
 ```
 
-A normal lookup exits with **0** whether or not it finds a listener. With `--check`, **0** means no visible TCP listener and **1** means occupied. **2** indicates invalid arguments or a system query error. Use a single port from 1 to 65535 with `--check`.
+A normal lookup exits with **0** whether or not it finds a listener. With `--check`, **0** means no visible TCP listener and **1** means occupied. **2** indicates invalid arguments or a system query error. `--check` needs at least one port.
 
 ### Read the result in a script
 
 ```json
-[{"port":3000,"address":"127.0.0.1","pid":8241,"process":"node","status":"LISTENING"}]
+[{"port":3000,"address":"127.0.0.1","pid":8241,"process":"node","path":"/usr/bin/node","status":"LISTENING"}]
 ```
 
-Process names and PIDs can be `null` when the operating system hides ownership or a process exits during lookup. A shared socket can have multiple owners.
+Process names, paths and PIDs can be `null` when the operating system hides ownership or a process exits during lookup. A shared socket can have multiple owners.
 
 ## How to interpret a conflict
 
