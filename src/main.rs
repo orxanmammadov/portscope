@@ -3,25 +3,50 @@ use netstat2::{AddressFamilyFlags, ProtocolFlags, ProtocolSocketInfo, TcpState, 
 use serde::Serialize;
 use std::io::{self, IsTerminal, Write};
 use std::net::IpAddr;
-use std::num::NonZeroU16;
+use std::ops::RangeInclusive;
+use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Duration;
-use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
+use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 
 #[derive(Parser)]
 #[command(version, about)]
 struct Args {
-    /// Show listeners on a single TCP port (1-65535)
-    port: Option<NonZeroU16>,
+    /// TCP ports to look up, such as 3000 or 3000-3010 (default: all)
+    #[arg(value_name = "PORT", value_parser = ports)]
+    ports: Vec<RangeInclusive<u16>>,
     /// Refresh every two seconds until Ctrl+C
     #[arg(short, long)]
     watch: bool,
     /// Write a JSON array per snapshot
     #[arg(long)]
     json: bool,
-    /// Exit 1 if the requested port already has a listener
-    #[arg(long, requires = "port", conflicts_with = "watch")]
+    /// Exit 1 if one of the requested ports already has a listener
+    #[arg(long, requires = "ports", conflicts_with = "watch")]
     check: bool,
+}
+
+/// Parse "3000" or "3000-3010".
+fn ports(text: &str) -> Result<RangeInclusive<u16>, String> {
+    let (first, last) = text.split_once('-').unwrap_or((text, text));
+    match (first.parse::<u16>(), last.parse::<u16>()) {
+        (Ok(first), Ok(last)) if first > 0 && first <= last => Ok(first..=last),
+        _ => Err("expected a port from 1 to 65535, or a range such as 3000-3010".into()),
+    }
+}
+
+fn label(ports: &[RangeInclusive<u16>]) -> String {
+    let names: Vec<_> = ports
+        .iter()
+        .map(|range| {
+            if range.start() == range.end() {
+                range.start().to_string()
+            } else {
+                format!("{}-{}", range.start(), range.end())
+            }
+        })
+        .collect();
+    names.join(", ")
 }
 
 #[derive(Serialize)]
@@ -30,10 +55,11 @@ struct Listener {
     address: IpAddr,
     pid: Option<u32>,
     process: Option<String>,
+    path: Option<PathBuf>,
     status: &'static str,
 }
 
-fn snapshot(port: Option<NonZeroU16>) -> io::Result<Vec<Listener>> {
+fn snapshot(ports: &[RangeInclusive<u16>]) -> io::Result<Vec<Listener>> {
     let sockets = get_sockets_info(
         AddressFamilyFlags::IPV4 | AddressFamilyFlags::IPV6,
         ProtocolFlags::TCP,
@@ -44,7 +70,8 @@ fn snapshot(port: Option<NonZeroU16>) -> io::Result<Vec<Listener>> {
         let ProtocolSocketInfo::Tcp(tcp) = socket.protocol_socket_info else {
             continue;
         };
-        if tcp.state != TcpState::Listen || port.is_some_and(|p| p.get() != tcp.local_port) {
+        let wanted = ports.is_empty() || ports.iter().any(|range| range.contains(&tcp.local_port));
+        if tcp.state != TcpState::Listen || !wanted {
             continue;
         }
         let endpoint = (tcp.local_port, tcp.local_addr);
@@ -66,14 +93,14 @@ fn snapshot(port: Option<NonZeroU16>) -> io::Result<Vec<Listener>> {
         system.refresh_processes_specifics(
             ProcessesToUpdate::Some(&pids),
             true,
-            ProcessRefreshKind::nothing(),
+            ProcessRefreshKind::nothing().with_exe(UpdateKind::Always),
         );
     }
     Ok(endpoints
         .into_iter()
         .map(|((port, address), pid)| {
-            let process = pid
-                .and_then(|id| system.process(Pid::from_u32(id)))
+            let owner = pid.and_then(|id| system.process(Pid::from_u32(id)));
+            let process = owner
                 .map(|p| p.name().to_string_lossy().into_owned())
                 .filter(|name| !name.is_empty());
             Listener {
@@ -81,6 +108,7 @@ fn snapshot(port: Option<NonZeroU16>) -> io::Result<Vec<Listener>> {
                 address,
                 pid,
                 process,
+                path: owner.and_then(|p| p.exe()).map(PathBuf::from),
                 status: "LISTENING",
             }
         })
@@ -94,10 +122,17 @@ fn table(out: &mut impl Write, rows: &[Listener], args: &Args) -> io::Result<()>
         .max()
         .unwrap_or(0)
         .max(15);
-    let title = match args.port {
-        Some(port) if rows.is_empty() => format!("No visible TCP listener on port {port}"),
-        Some(port) => format!("Port {port} is in use"),
-        None => format!("{} TCP listener entries", rows.len()),
+    let single = matches!(&args.ports[..], [range] if range.start() == range.end());
+    let title = match label(&args.ports) {
+        _ if args.ports.is_empty() => format!("{} TCP listener entries", rows.len()),
+        ports if single && rows.is_empty() => format!("No visible TCP listener on port {ports}"),
+        ports if single => format!("Port {ports} is in use"),
+        ports if rows.is_empty() => format!("No visible TCP listener on ports {ports}"),
+        ports => {
+            let mut used: Vec<_> = rows.iter().map(|r| r.port).collect();
+            used.dedup();
+            format!("{} in use, of ports {ports}", used.len())
+        }
     };
     let mode = if args.watch {
         "  |  LIVE  2s  |  Ctrl+C to stop"
@@ -129,6 +164,11 @@ fn table(out: &mut impl Write, rows: &[Listener], args: &Args) -> io::Result<()>
             row.status,
             name
         )?;
+        // The path tells two processes with the same name apart, such as two versions of node.
+        if let (false, Some(path)) = (args.ports.is_empty(), &row.path) {
+            let path = path.display().to_string().replace(char::is_control, "?");
+            writeln!(out, "{:8}\x1b[2m{path}\x1b[0m", "")?;
+        }
     }
     Ok(())
 }
@@ -137,7 +177,7 @@ fn run(args: Args) -> io::Result<ExitCode> {
     let interactive = io::stdout().is_terminal() && std::env::var("TERM").as_deref() != Ok("dumb");
     let mut out = anstream::stdout();
     loop {
-        let rows = snapshot(args.port)?;
+        let rows = snapshot(&args.ports)?;
         if args.json {
             writeln!(out, "{}", serde_json::to_string(&rows)?)?;
         } else {
