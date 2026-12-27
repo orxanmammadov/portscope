@@ -1,0 +1,41 @@
+name: Verify macOS release on Intel
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag to build
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: macos-15-intel
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          persist-credentials: false
+      - run: rustup update stable --no-self-update
+      - run: cargo +stable test --locked
+      - name: Build and test Intel executable
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          test "$(uname -m)" = x86_64
+          cargo +stable build --release --locked
+          test "$(target/release/portscope --version)" = "portscope ${TAG#v}"
+          target/release/portscope --json | python3 -c 'import sys, json; assert isinstance(json.load(sys.stdin), list)'
+          mkdir dist
+          tar -czf dist/portscope-macos-x86_64.tar.gz LICENSE README.md -C target/release portscope
+      - name: Cross-compile Apple silicon fallback
+        run: |
+          rustup target add --toolchain stable aarch64-apple-darwin
+          cargo +stable build --release --locked --target aarch64-apple-darwin
+          tar -czf dist/portscope-macos-arm64.tar.gz LICENSE README.md -C target/aarch64-apple-darwin/release portscope
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos-verified
+          path: dist/*
+          if-no-files-found: error
