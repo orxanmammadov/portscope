@@ -1,5 +1,5 @@
 [package]
-name = "portscope"
+name = "orxan-portscope"
 version = "0.2.0"
 edition = "2024"
 description = "Find the processes listening on local TCP ports"
@@ -7,6 +7,10 @@ license = "MIT"
 repository = "https://github.com/orxanmammadov/portscope"
 keywords = ["port", "tcp", "cli", "localhost", "process"]
 categories = ["command-line-utilities", "development-tools"]
+
+[[bin]]
+name = "portscope"
+path = "src/main.rs"
 
 [dependencies]
 anstream = "1"

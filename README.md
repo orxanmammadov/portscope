@@ -16,10 +16,27 @@ PORT    ADDRESS               PID  STATUS      PROCESS
 
 ## Install
 
-With Rust installed:
+Choose one installation method. All of them provide the `portscope` command.
+
+**Homebrew** (macOS on Apple silicon or Intel, Linux x86-64)
 
 ```sh
-cargo install --locked --git https://github.com/orxanmammadov/portscope
+brew install orxanmammadov/portscope/portscope
+```
+
+**Scoop** (Windows x64)
+
+```powershell
+scoop bucket add orxan-portscope https://github.com/orxanmammadov/homebrew-portscope
+scoop install orxan-portscope/portscope
+```
+
+**WinGet** (Windows x64) — [local manifest and installation instructions](https://github.com/orxanmammadov/homebrew-portscope#winget).
+
+**Cargo** (stable Rust)
+
+```sh
+cargo install --locked --git https://github.com/orxanmammadov/portscope --tag v0.2.0 orxan-portscope
 ```
 
 Or download a prebuilt binary, which needs no Rust.
@@ -74,6 +91,8 @@ Process names, paths and PIDs can be `null` when the operating system hides owne
 
 PortScope reads the local socket table. It sends no probes and never stops a process. A listener on `0.0.0.0` covers all IPv4 interfaces. Two services may share a port on different addresses, so `--check` conservatively reports any listener on that port. A later bind can still fail because of permissions, reserved ports or a race. UDP and established connections are outside the scope of this tool.
 
+[User guide](GUIDE.md) · [Release notes](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [Contributing](CONTRIBUTING.md) · [Maintenance](MAINTAINERS.md)
+
 ## Build and test
 
 Use stable Rust and Cargo from a checkout.
@@ -84,7 +103,7 @@ cargo test --locked
 cargo clippy --locked --all-targets -- -D warnings
 ```
 
-Integration tests open a temporary loopback listener, verify its owner and watch it close. CI runs on Windows, Linux and macOS. Pushing a version tag matching the Cargo version (for example, `v0.1.0`) publishes the archives and checksums after the tests pass.
+Integration tests open a temporary loopback listener, verify its owner and watch it close. CI runs on Windows, Linux and macOS. Pushing a version tag matching the Cargo version (for example, `v0.2.0`) publishes the archives and checksums after the tests pass.
 
 ## License
 

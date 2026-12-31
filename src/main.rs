@@ -10,7 +10,7 @@ use std::time::Duration;
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 
 #[derive(Parser)]
-#[command(version, about)]
+#[command(name = "portscope", version, about)]
 struct Args {
     /// TCP ports to look up, such as 3000 or 3000-3010 (default: all)
     #[arg(value_name = "PORT", value_parser = ports)]

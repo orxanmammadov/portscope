@@ -101,3 +101,13 @@ fn looks_up_several_ports_and_ranges() {
     let table = String::from_utf8(text.stdout).unwrap();
     assert!(table.contains("2 in use, of ports"), "{table}");
 }
+
+#[test]
+fn release_binary_keeps_its_command_name() {
+    let output = cli().arg("--version").output().unwrap();
+    assert!(output.status.success());
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap().trim(),
+        concat!("portscope ", env!("CARGO_PKG_VERSION"))
+    );
+}
